@@ -1,0 +1,133 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "verify_customer",
+      "description": "Verifies customer identity against record using last 4 digits of PAN or birth year before revealing debt details. MUST be called before any debt disclosure.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "The customer's unique account ID, e.g. ACC-88392"
+          },
+          "verification_code": {
+            "type": "string",
+            "description": "The 4-digit code or birth year provided by the user (e.g., '1234' or '1995')"
+          }
+        },
+        "required": ["account_id", "verification_code"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "log_promise_to_pay",
+      "description": "Logs the agreed promise-to-pay date and amount committed by the customer.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "Customer account ID"
+          },
+          "ptp_date": {
+            "type": "string",
+            "description": "The ISO format date or full descriptive date agreed upon for payment, e.g., '2026-08-14' or 'this Friday'"
+          },
+          "amount": {
+            "type": "number",
+            "description": "The amount the customer agreed to pay in INR"
+          }
+        },
+        "required": ["account_id", "ptp_date", "amount"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "send_payment_link",
+      "description": "Triggers an instant payment link via SMS or WhatsApp to the customer's registered number.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "Customer account ID"
+          },
+          "channel": {
+            "type": "string",
+            "enum": ["SMS", "WhatsApp", "BOTH"],
+            "description": "Delivery channel for payment link"
+          }
+        },
+        "required": ["account_id", "channel"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "escalate_to_agent",
+      "description": "Transfers call to human agent queue with context and reason for escalation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "Customer account ID"
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["HARDSHIP", "DISPUTE", "COMPLEX_QUERY", "CUSTOMER_REQUEST"],
+            "description": "Reason for escalation"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Brief context summary for the human agent"
+          }
+        },
+        "required": ["account_id", "reason", "summary"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "mark_disposition",
+      "description": "Logs the final call outcome and disposition status in the database. MUST be called in every terminal path.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "Customer account ID"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PTP_AGREED",
+              "ALREADY_PAID",
+              "DISPUTED",
+              "HARDSHIP_ESCALATED",
+              "WRONG_PERSON",
+              "DO_NOT_CALL",
+              "NO_RESPONSE",
+              "VOICEMAIL",
+              "ABUSIVE_TERMINATED",
+              "CALLBACK_SCHEDULED"
+            ],
+            "description": "Final disposition status of the call"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Additional context or customer statements"
+          }
+        },
+        "required": ["account_id", "status"]
+      }
+    }
+  }
+]

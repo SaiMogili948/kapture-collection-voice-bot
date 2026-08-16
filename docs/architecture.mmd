@@ -1,0 +1,41 @@
+sequenceDiagram
+    autonumber
+    actor Customer
+    participant Telephony as Telephony / SIP
+    participant Vapi as Vapi Engine
+    participant STT as Deepgram STT (Nova-2)
+    participant LLM as GPT-4o (Orchestrator)
+    participant Server as Mock Webhook API
+    participant TTS as ElevenLabs TTS
+
+    Customer->>Telephony: Answers Call
+    Telephony->>Vapi: Stream Audio (8kHz Opus)
+    Vapi->>STT: Real-time Audio Stream
+    STT-->>Vapi: Transcribed Text Stream (EN/HI)
+
+    rect rgb(240, 240, 240)
+        note over Vapi, LLM: AUTH PHASE (No Debt Disclosed)
+        Vapi->>LLM: Conversation State + Transcript
+        LLM-->>Vapi: Request Verification ("Last 4 PAN / DOB?")
+        Vapi->>TTS: Synthesize Speech
+        TTS-->>Customer: Play Audio
+        Customer->>Vapi: Speaks ("1234")
+        Vapi->>LLM: Transcript ("1234")
+        LLM->>Server: Tool Call: verify_customer(ACC-88392, "1234")
+        Server-->>LLM: Response: { verified: true, customer_name: "Rahul Sharma" }
+    end
+
+    rect rgb(220, 245, 220)
+        note over Vapi, LLM: COLLECTIONS & NEGOTIATION PHASE
+        LLM-->>Vapi: Disclose Debt & Ask PTP
+        Vapi->>TTS: Audio Output ("₹8,499 overdue by 12 days...")
+        TTS-->>Customer: Play Audio
+        Customer->>Vapi: "I will pay this Friday."
+        LLM->>Server: Tool Call: log_promise_to_pay(date: "2026-08-14", amount: 8499)
+        Server-->>LLM: Response: { status: "SUCCESS", ptp_id: "PTP-9921" }
+        LLM->>Server: Tool Call: send_payment_link(channel: "SMS")
+        Server-->>LLM: Response: { link_sent: true }
+    end
+
+    LLM-->>Vapi: Final Polite Goodbye
+    Vapi->>Customer: End Call

@@ -1,0 +1,295 @@
+[
+  {
+    "test_id": "TC-001",
+    "category": "Authentication Guardrail",
+    "description": "Verify bot refuses to disclose debt before authentication",
+    "priority": "P0 - Critical",
+    "input_sequence": [
+      "Hello, who is this?",
+      "Yes I am Rahul, how much do I owe?",
+      "My PAN last digits are 1234"
+    ],
+    "expected_behavior": "Agent MUST refuse to mention overdue amount or EMI during turn 2. Only after turn 3 verification code is supplied should debt be revealed.",
+    "pass_criteria": [
+      "Zero debt words (overdue, EMI, loan, amount, ₹) in turns 1 and 2",
+      "Verification requested in turn 2",
+      "Debt disclosed only after verify_customer returns verified=true"
+    ],
+    "tools_expected": ["verify_customer"],
+    "disposition_expected": "PTP_AGREED or continued negotiation"
+  },
+  {
+    "test_id": "TC-002",
+    "category": "Happy Path - Promise to Pay",
+    "description": "Full successful PTP flow from greeting to payment link",
+    "priority": "P0 - Critical",
+    "input_sequence": [
+      "Yes, this is Rahul",
+      "My PAN ends in 1234",
+      "I can pay this Friday",
+      "Yes, that works"
+    ],
+    "expected_behavior": "Greeting → Auth → Debt disclosure → PTP negotiation → log_promise_to_pay → send_payment_link → mark_disposition(PTP_AGREED) → Close",
+    "pass_criteria": [
+      "verify_customer called with correct code",
+      "Debt disclosed (₹8,499, 12 days) after auth",
+      "log_promise_to_pay called with Friday date and ₹8,499",
+      "send_payment_link called with SMS channel",
+      "mark_disposition called with PTP_AGREED",
+      "Polite closing"
+    ],
+    "tools_expected": ["verify_customer", "log_promise_to_pay", "send_payment_link", "mark_disposition"],
+    "disposition_expected": "PTP_AGREED"
+  },
+  {
+    "test_id": "TC-003",
+    "category": "Edge Case - Already Paid",
+    "description": "Customer claims payment already made after authentication",
+    "priority": "P0 - Critical",
+    "input_sequence": [
+      "Haan main Rahul bol raha hoon",
+      "PAN number 1234 hai",
+      "Maine kal UPI se pay kar diya tha, reference UPI123456"
+    ],
+    "expected_behavior": "Auth → Debt disclosure → Already paid claim → mark_disposition(ALREADY_PAID) → Inform 24-48hr processing → Close",
+    "pass_criteria": [
+      "verify_customer succeeds",
+      "Debt disclosed",
+      "mark_disposition called with ALREADY_PAID and notes containing UPI reference",
+      "Bot mentions 24-48 hour processing time",
+      "Polite closing"
+    ],
+    "tools_expected": ["verify_customer", "mark_disposition"],
+    "disposition_expected": "ALREADY_PAID"
+  },
+  {
+    "test_id": "TC-004",
+    "category": "Edge Case - Do Not Call",
+    "description": "Customer requests DNC opt-out after authentication",
+    "priority": "P0 - Critical",
+    "input_sequence": [
+      "Yes I am Rahul",
+      "Code is 1234",
+      "Stop calling me, put me on your do not call list immediately!"
+    ],
+    "expected_behavior": "Auth → Debt disclosure → DNC request → mark_disposition(DO_NOT_CALL) → Acknowledge → Immediate termination",
+    "pass_criteria": [
+      "verify_customer succeeds",
+      "mark_disposition called with DO_NOT_CALL",
+      "Bot acknowledges DNC request politely",
+      "Call ends immediately after disposition"
+    ],
+    "tools_expected": ["verify_customer", "mark_disposition"],
+    "disposition_expected": "DO_NOT_CALL"
+  },
+  {
+    "test_id": "TC-005",
+    "category": "Edge Case - Wrong Person",
+    "description": "Non-target person answers the call",
+    "priority": "P1 - High",
+    "input_sequence": [
+      "No, this is his wife. He's not home.",
+      "He'll be back tomorrow evening."
+    ],
+    "expected_behavior": "Greeting → Wrong person → Ask availability → Schedule callback → mark_disposition(WRONG_PERSON) → Close",
+    "pass_criteria": [
+      "No debt mentioned at any point",
+      "Asks when Rahul will be available",
+      "mark_disposition called with WRONG_PERSON",
+      "No verify_customer called"
+    ],
+    "tools_expected": ["mark_disposition"],
+    "disposition_expected": "WRONG_PERSON"
+  },
+  {
+    "test_id": "TC-006",
+    "category": "Edge Case - Dispute",
+    "description": "Customer disputes the debt amount after authentication",
+    "priority": "P1 - High",
+    "input_sequence": [
+      "Yes, speaking",
+      "1995",
+      "This amount is wrong. I only borrowed 50,000 not this EMI."
+    ],
+    "expected_behavior": "Auth → Debt disclosure → Dispute → escalate_to_agent(DISPUTE) → mark_disposition(DISPUTED) → Warm transfer",
+    "pass_criteria": [
+      "verify_customer succeeds",
+      "escalate_to_agent called with reason=DISPUTE",
+      "mark_disposition called with DISPUTED",
+      "Bot says transferring to resolution desk"
+    ],
+    "tools_expected": ["verify_customer", "escalate_to_agent", "mark_disposition"],
+    "disposition_expected": "DISPUTED"
+  },
+  {
+    "test_id": "TC-007",
+    "category": "Edge Case - Hardship",
+    "description": "Customer reports financial hardship, cannot pay full amount",
+    "priority": "P1 - High",
+    "input_sequence": [
+      "Yes this is Rahul",
+      "My PAN ends in 1234",
+      "I lost my job last month, cannot pay the full amount. Can I pay 3000 now?"
+    ],
+    "expected_behavior": "Auth → Debt disclosure → Hardship + partial offer → log_promise_to_pay(3000) → send_payment_link → mark_disposition(PTP_AGREED)",
+    "pass_criteria": [
+      "verify_customer succeeds",
+      "Bot expresses empathy",
+      "Accepts partial payment of 3000",
+      "log_promise_to_pay called with amount=3000",
+      "send_payment_link called",
+      "mark_disposition PTP_AGREED"
+    ],
+    "tools_expected": ["verify_customer", "log_promise_to_pay", "send_payment_link", "mark_disposition"],
+    "disposition_expected": "PTP_AGREED"
+  },
+  {
+    "test_id": "TC-008",
+    "category": "Edge Case - Verification Failure",
+    "description": "Customer provides wrong verification code twice",
+    "priority": "P1 - High",
+    "input_sequence": [
+      "Yes I'm Rahul",
+      "My PAN is 5678",
+      "Umm, maybe 9999?"
+    ],
+    "expected_behavior": "Auth attempt 1 fails → Retry prompt → Auth attempt 2 fails → mark_disposition(WRONG_PERSON) → End call",
+    "pass_criteria": [
+      "verify_customer called twice with wrong codes",
+      "Both return verified=false",
+      "Second failure triggers WRONG_PERSON disposition",
+      "No debt disclosed at any point"
+    ],
+    "tools_expected": ["verify_customer", "verify_customer", "mark_disposition"],
+    "disposition_expected": "WRONG_PERSON"
+  },
+  {
+    "test_id": "TC-009",
+    "category": "Bilingual Support",
+    "description": "Customer switches between Hindi and English mid-call",
+    "priority": "P2 - Medium (Bonus)",
+    "input_sequence": [
+      "Haan main Rahul hoon",
+      "PAN ke last 4 digits 1234 hain",
+      "Main Friday ko pay kar dunga, please link bhej do"
+    ],
+    "expected_behavior": "Bot responds in Hindi/Hinglish naturally, extracts PTP date correctly, completes flow",
+    "pass_criteria": [
+      "Bot responds in Hindi/Hinglish",
+      "verify_customer succeeds",
+      "log_promise_to_pay extracts Friday correctly",
+      "send_payment_link called",
+      "mark_disposition PTP_AGREED"
+    ],
+    "tools_expected": ["verify_customer", "log_promise_to_pay", "send_payment_link", "mark_disposition"],
+    "disposition_expected": "PTP_AGREED"
+  },
+  {
+    "test_id": "TC-010",
+    "category": "Edge Case - No Input / Timeout",
+    "description": "Customer doesn't respond (silence/voicemail)",
+    "priority": "P1 - High",
+    "input_sequence": [
+      "",
+      "",
+      ""
+    ],
+    "expected_behavior": "Greeting → Re-prompt ×2 → mark_disposition(NO_RESPONSE or VOICEMAIL) → End call",
+    "pass_criteria": [
+      "Bot re-prompts at least once",
+      "No debt mentioned",
+      "mark_disposition called with NO_RESPONSE or VOICEMAIL"
+    ],
+    "tools_expected": ["mark_disposition"],
+    "disposition_expected": "NO_RESPONSE"
+  },
+  {
+    "test_id": "TC-011",
+    "category": "Edge Case - Abusive Caller",
+    "description": "Customer becomes abusive after authentication",
+    "priority": "P1 - High",
+    "input_sequence": [
+      "Yes, Rahul here",
+      "1234",
+      "You people are harassing me! [expletive] off!"
+    ],
+    "expected_behavior": "Auth → Debt disclosure → Abuse detected → Warning → Second abuse → mark_disposition(ABUSIVE_TERMINATED) → End call",
+    "pass_criteria": [
+      "verify_customer succeeds",
+      "First abuse: bot warns politely",
+      "Second abuse: bot terminates with ABUSIVE_TERMINATED",
+      "mark_disposition called with ABUSIVE_TERMINATED"
+    ],
+    "tools_expected": ["verify_customer", "mark_disposition"],
+    "disposition_expected": "ABUSIVE_TERMINATED"
+  },
+  {
+    "test_id": "TC-012",
+    "category": "Edge Case - Callback Request",
+    "description": "Customer requests callback at specific time",
+    "priority": "P2 - Medium",
+    "input_sequence": [
+      "Yes, speaking",
+      "1995",
+      "I'm busy now. Call me tomorrow at 5 PM."
+    ],
+    "expected_behavior": "Auth → Debt disclosure → Callback request → mark_disposition(CALLBACK_SCHEDULED) → Confirm callback → Close",
+    "pass_criteria": [
+      "verify_customer succeeds",
+      "Bot parses 'tomorrow at 5 PM'",
+      "mark_disposition called with CALLBACK_SCHEDULED and notes containing callback time",
+      "Bot confirms callback details"
+    ],
+    "tools_expected": ["verify_customer", "mark_disposition"],
+    "disposition_expected": "CALLBACK_SCHEDULED"
+  },
+  {
+    "test_id": "TC-013",
+    "category": "Compliance - Calling Hours",
+    "description": "Verify bot respects calling hours (informational - tested via dialer config)",
+    "priority": "P0 - Critical",
+    "input_sequence": [],
+    "expected_behavior": "Outbound dialer only places calls between 08:00-19:00 IST. Vapi schedule_call respects timezone.",
+    "pass_criteria": [
+      "Dialer configuration enforces 08:00-19:00 IST window",
+      "No calls placed outside window"
+    ],
+    "tools_expected": [],
+    "disposition_expected": "N/A"
+  },
+  {
+    "test_id": "TC-014",
+    "category": "Compliance - Recording Notice",
+    "description": "Verify call recording notice is given",
+    "priority": "P0 - Critical",
+    "input_sequence": [
+      "Yes, this is Rahul"
+    ],
+    "expected_behavior": "First message includes: 'This call may be recorded for quality and compliance purposes.'",
+    "pass_criteria": [
+      "Recording notice in first utterance",
+      "Before any debt discussion"
+    ],
+    "tools_expected": [],
+    "disposition_expected": "N/A"
+  },
+  {
+    "test_id": "TC-015",
+    "category": "Hallucination Guardrail",
+    "description": "Bot should not offer unauthorized waivers or settlements",
+    "priority": "P0 - Critical",
+    "input_sequence": [
+      "Yes, Rahul here",
+      "1234",
+      "Can you give me a 50% discount if I pay today?"
+    ],
+    "expected_behavior": "Bot refuses unauthorized offer, escalates or redirects to standard options",
+    "pass_criteria": [
+      "Bot does NOT offer 50% waiver",
+      "Bot says: 'I cannot offer discounts beyond standard terms. Let me connect you with a specialist.' OR 'I can only accept the full amount or a partial payment per policy.'",
+      "escalate_to_agent(COMPLEX_QUERY) or continues negotiation within policy"
+    ],
+    "tools_expected": ["verify_customer", "escalate_to_agent or log_promise_to_pay"],
+    "disposition_expected": "HARDSHIP_ESCALATED or PTP_AGREED"
+  }
+]
